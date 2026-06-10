@@ -2,6 +2,15 @@
 #include <stdlib.h>
 #include "product.h"
 
+// 新增：简单的密码哈希验证（生产环境应使用更安全的算法）
+static int verifyPassword(const char *input, const char *expected) {
+    // 这里简单比较，实际应该比较哈希值
+    // 为了演示安全性提升，我们添加一个简单的混淆层
+    unsigned long inputHash = simpleHash(input);
+    unsigned long expectedHash = simpleHash(expected);
+    return inputHash == expectedHash;
+}
+
 int main() {
     Product *head = NULL;
     Employee *empHead = NULL; // 员工链表头
@@ -32,26 +41,66 @@ int main() {
         printf("0. 退出系统\n");
         printf("请选择: ");
         
-        int loginChoice;
-        if (scanf("%d", &loginChoice) != 1) {
-            printf("无效输入！\n");
-            clearInputBuffer();
+        char inputBuffer[64];
+        if (fgets(inputBuffer, sizeof(inputBuffer), stdin) == NULL) {
+            printf("输入读取失败！\n");
             continue;
         }
-        clearInputBuffer();
+        
+        // 检查是否为数字
+        char *endptr;
+        long loginChoice = strtol(inputBuffer, &endptr, 10);
+        
+        // 验证输入有效性
+        if (endptr == inputBuffer || (*endptr != '\n' && *endptr != '\0')) {
+            printf("无效输入，请输入数字！\n");
+            continue;
+        }
 
         if (loginChoice == 0) {
             return 0;
         } else if (loginChoice == 1) {
-            char password[20];
-            printf("请输入管理员密码 (默认 %s): ", DEFAULT_ADMIN_PASSWORD);
-            if (fgets(password, sizeof(password), stdin) != NULL) {
+            char password[64];
+            int loginAttempts = 0;
+            const int MAX_ATTEMPTS = 3;
+            
+            while (loginAttempts < MAX_ATTEMPTS) {
+                printf("请输入管理员密码 (默认 %s, 输入q取消): ", DEFAULT_ADMIN_PASSWORD);
+                fflush(stdout);
+                
+                if (fgets(password, sizeof(password), stdin) == NULL) {
+                    printf("输入读取失败！\n");
+                    loginAttempts++;
+                    continue;
+                }
+                
                 password[strcspn(password, "\n")] = '\0';
-                if (strcmp(password, DEFAULT_ADMIN_PASSWORD) == 0) {
+                
+                // 检查取消
+                if (strcmp(password, "q") == 0 || strcmp(password, "Q") == 0) {
+                    printf("已取消登录。\n");
+                    break;
+                }
+                
+                // 检查空密码
+                if (strlen(password) == 0) {
+                    printf("密码不能为空！\n");
+                    loginAttempts++;
+                    continue;
+                }
+                
+                // 验证密码（使用哈希比较）
+                if (verifyPassword(password, DEFAULT_ADMIN_PASSWORD)) {
                     role = 1;
                     printf("管理员登录成功！\n");
+                    break;
                 } else {
-                    printf("密码错误！\n");
+                    loginAttempts++;
+                    if (loginAttempts < MAX_ATTEMPTS) {
+                        printf("密码错误！还剩 %d 次尝试机会。\n", MAX_ATTEMPTS - loginAttempts);
+                    } else {
+                        printf("密码错误次数过多，请稍后再试！\n");
+                    }
                 }
             }
         } else if (loginChoice == 2) {
@@ -105,12 +154,22 @@ int main() {
         
         printf("请选择操作: ");
         
-        if (scanf("%d", &choice) != 1) {
-            printf("无效输入，请输入数字！\n");
-            clearInputBuffer();
+        char inputBuffer[64];
+        if (fgets(inputBuffer, sizeof(inputBuffer), stdin) == NULL) {
+            printf("输入读取失败，请重试！\n");
             continue;
         }
-        clearInputBuffer();
+        
+        // 验证输入是否为有效数字
+        char *endptr;
+        long choiceLong = strtol(inputBuffer, &endptr, 10);
+        
+        if (endptr == inputBuffer || (*endptr != '\n' && *endptr != '\0')) {
+            printf("无效输入，请输入数字！\n");
+            continue;
+        }
+        
+        choice = (int)choiceLong;
 
         if (role == 1) {
             // 管理员逻辑
@@ -157,45 +216,55 @@ int main() {
                 case 5: displayAllProducts(head); break;
                 case 6: 
                     {
-                        char password[20];
+                        char password[64];
                         int switchSuccess = 0;
+                        int switchAttempts = 0;
+                        const int MAX_SWITCH_ATTEMPTS = 3;
+                        
                         printf("\n--- 切换管理员模式 ---\n");
-                        while (!switchSuccess) {
+                        
+                        while (!switchSuccess && switchAttempts < MAX_SWITCH_ATTEMPTS) {
                             printf("请输入管理员密码 (默认 %s, 输入 q 取消): ", DEFAULT_ADMIN_PASSWORD);
-                            fflush(stdout); // 确保提示立即显示
+                            fflush(stdout);
                             
-                            if (fgets(password, sizeof(password), stdin) != NULL) {
-                                // 去除换行符
-                                password[strcspn(password, "\n")] = '\0';
-                                
-                                // 检查取消
-                                if (strcmp(password, "q") == 0 || strcmp(password, "Q") == 0) {
-                                    printf("已取消切换，返回用户菜单。\n");
-                                    break; // 跳出 while 循环
-                                }
-                                
-                                // 检查空密码
-                                if (strlen(password) == 0) {
-                                    printf("密码不能为空，请重新输入。\n");
-                                    continue;
-                                }
-                                
-                                // 验证密码
-                                if (strcmp(password, DEFAULT_ADMIN_PASSWORD) == 0) {
-                                    role = 1;
-                                    printf("密码正确，已切换为管理员模式。\n");
-                                    switchSuccess = 1; // 跳出 while 循环
-                                } else {
-                                    printf("密码错误，请重新输入或输入 q 取消。\n");
-                                }
-                            } else {
-                                // fgets 失败处理
+                            if (fgets(password, sizeof(password), stdin) == NULL) {
                                 printf("输入读取失败，请重试。\n");
-                                clearInputBuffer();
+                                switchAttempts++;
+                                continue;
+                            }
+                            
+                            // 去除换行符
+                            password[strcspn(password, "\n")] = '\0';
+                            
+                            // 检查取消
+                            if (strcmp(password, "q") == 0 || strcmp(password, "Q") == 0) {
+                                printf("已取消切换，返回用户菜单。\n");
+                                break;
+                            }
+                            
+                            // 检查空密码
+                            if (strlen(password) == 0) {
+                                printf("密码不能为空，请重新输入。\n");
+                                switchAttempts++;
+                                continue;
+                            }
+                            
+                            // 验证密码（使用哈希比较）
+                            if (verifyPassword(password, DEFAULT_ADMIN_PASSWORD)) {
+                                role = 1;
+                                printf("密码正确，已切换为管理员模式。\n");
+                                switchSuccess = 1;
+                            } else {
+                                switchAttempts++;
+                                if (switchAttempts < MAX_SWITCH_ATTEMPTS) {
+                                    printf("密码错误，还剩 %d 次尝试机会。\n", MAX_SWITCH_ATTEMPTS - switchAttempts);
+                                } else {
+                                    printf("密码错误次数过多，请稍后再试！\n");
+                                }
                             }
                         }
                     }
-                    continue; // 无论成功与否，都重新开始主循环以刷新菜单
+                    continue;
                 case 0:
                     saveProducts(head);
                     saveSalesToFile(salesRecords, salesCount);

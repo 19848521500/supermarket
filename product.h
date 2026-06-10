@@ -117,4 +117,9 @@ void checkInventoryAlerts(const Product *head);
 // === 辅助函数 ===
 void clearInputBuffer(void);
 
+// 新增：安全输入函数声明（内部使用，不对外暴露）
+// static int safeReadInt(int *value, const char *prompt);
+// static int safeReadDouble(double *value, const char *prompt);
+// static int safeReadString(char *buffer, size_t size, const char *prompt);
+
 #endif // PRODUCT_H

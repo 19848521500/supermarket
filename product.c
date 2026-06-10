@@ -2,6 +2,90 @@
 
 // ==================== 辅助函数实现 ====================
 
+// 新增：简单的哈希函数（用于密码保护）
+static unsigned long simpleHash(const char *str) {
+    unsigned long hash = 5381;
+    int c;
+    while ((c = *str++)) {
+        hash = ((hash << 5) + hash) + c; // hash * 33 + c
+    }
+    return hash;
+}
+
+// 新增：安全的整数输入函数（防止死循环和缓冲区溢出）
+static int safeReadInt(int *value, const char *prompt) {
+    char buffer[64];
+    printf("%s", prompt);
+    fflush(stdout);
+    
+    if (fgets(buffer, sizeof(buffer), stdin) == NULL) {
+        return 0; // 读取失败
+    }
+    
+    // 检查是否为取消操作
+    if (buffer[0] == 'q' || buffer[0] == 'Q') {
+        return -1; // 用户取消
+    }
+    
+    // 尝试转换
+    char *endptr;
+    long val = strtol(buffer, &endptr, 10);
+    
+    // 检查是否有有效数字且没有多余字符
+    if (endptr == buffer || (*endptr != '\n' && *endptr != '\0')) {
+        printf("输入无效，请输入整数！\n");
+        return 0;
+    }
+    
+    *value = (int)val;
+    return 1; // 成功
+}
+
+// 新增：安全的双精度浮点数输入函数
+static int safeReadDouble(double *value, const char *prompt) {
+    char buffer[64];
+    printf("%s", prompt);
+    fflush(stdout);
+    
+    if (fgets(buffer, sizeof(buffer), stdin) == NULL) {
+        return 0;
+    }
+    
+    if (buffer[0] == 'q' || buffer[0] == 'Q') {
+        return -1;
+    }
+    
+    char *endptr;
+    *value = strtod(buffer, &endptr);
+    
+    if (endptr == buffer || (*endptr != '\n' && *endptr != '\0')) {
+        printf("输入无效，请输入数字！\n");
+        return 0;
+    }
+    
+    return 1;
+}
+
+// 新增：安全的字符串输入函数（防止缓冲区溢出）
+static int safeReadString(char *buffer, size_t size, const char *prompt) {
+    printf("%s", prompt);
+    fflush(stdout);
+    
+    if (fgets(buffer, size, stdin) == NULL) {
+        return 0;
+    }
+    
+    // 去除换行符
+    buffer[strcspn(buffer, "\n")] = '\0';
+    
+    // 检查是否为空
+    if (strlen(buffer) == 0) {
+        return 0;
+    }
+    
+    return 1;
+}
+
 // 新增：用于 qsort 的比较函数，按 ID 升序排列
 static int compareProductById(const void *a, const void *b) {
     Product *prodA = *(Product **)a;
@@ -322,13 +406,17 @@ void addProduct(Product **head) {
     int threshold;
     
     printf("\n--- 添加商品 ---\n");
-    printf("请输入商品ID: ");
-    if (scanf("%d", &id) != 1) {
+    
+    // 使用安全输入函数
+    int result = safeReadInt(&id, "请输入商品ID: ");
+    if (result == 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
     
     // 检查ID是否重复
     if (findNodeById(*head, id) != NULL) {
@@ -336,40 +424,50 @@ void addProduct(Product **head) {
         return;
     }
     
-    printf("请输入商品名称: ");
-    if (fgets(name, sizeof(name), stdin) == NULL) {
-        printf("输入无效！\n");
-        return;
-    }
-    name[strcspn(name, "\n")] = '\0';
-    if (strlen(name) == 0) {
+    if (!safeReadString(name, sizeof(name), "请输入商品名称: ")) {
         printf("名称不能为空！\n");
         return;
     }
     
-    printf("请输入商品价格: ");
-    if (scanf("%lf", &price) != 1 || price < 0) {
-        printf("输入无效！价格必须为非负数。\n");
-        clearInputBuffer();
+    result = safeReadDouble(&price, "请输入商品价格: ");
+    if (result == 0) {
+        printf("输入无效！\n");
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
+    if (price < 0) {
+        printf("价格必须为非负数。\n");
+        return;
+    }
     
-    printf("请输入库存数量: ");
-    if (scanf("%d", &stock) != 1 || stock < 0) {
-        printf("输入无效！库存必须为非负整数。\n");
-        clearInputBuffer();
+    result = safeReadInt(&stock, "请输入库存数量: ");
+    if (result == 0) {
+        printf("输入无效！\n");
         return;
     }
-    clearInputBuffer();
-
-    printf("请输入库存危险阈值(低于此值预警): ");
-    if (scanf("%d", &threshold) != 1 || threshold < 0) {
-        printf("输入无效！阈值必须为非负整数，默认设为0。\n");
-        threshold = 0;
-        clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
     }
-    clearInputBuffer();
+    if (stock < 0) {
+        printf("库存必须为非负整数。\n");
+        return;
+    }
+
+    result = safeReadInt(&threshold, "请输入库存危险阈值(低于此值预警): ");
+    if (result == 0) {
+        printf("输入无效，默认设为0。\n");
+        threshold = 0;
+    } else if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    } else if (threshold < 0) {
+        printf("阈值必须为非负整数，默认设为0。\n");
+        threshold = 0;
+    }
     
     // 创建新节点并插入链表头部
     Product *newNode = (Product*)malloc(sizeof(Product));
@@ -399,69 +497,61 @@ void modifyProduct(Product *head) {
     
     int id;
     printf("\n--- 修改商品 ---\n");
-    printf("请输入要修改的商品ID: ");
-    if (scanf("%d", &id) != 1) {
+    
+    // 使用安全输入函数
+    int result = safeReadInt(&id, "请输入要修改的商品ID: ");
+    if (result == 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
-    Product *current = findNodeById(head, id); // 使用辅助函数查找
+    Product *current = findNodeById(head, id);
     if (current == NULL) {
         printf("错误：未找到ID为 %d 的商品。\n", id);
         return;
     }
 
-    printf("当前名称: %s, 请输入新名称 (直接回车保持不变): ", current->name);
+    printf("当前名称: %s\n", current->name);
     char newName[50];
-    if (fgets(newName, sizeof(newName), stdin) != NULL) {
-        newName[strcspn(newName, "\n")] = '\0';
-        if (strlen(newName) > 0) {
-            strncpy(current->name, newName, sizeof(current->name) - 1);
-            current->name[sizeof(current->name) - 1] = '\0';
-        }
+    if (safeReadString(newName, sizeof(newName), "请输入新名称 (直接回车保持不变): ")) {
+        strncpy(current->name, newName, sizeof(current->name) - 1);
+        current->name[sizeof(current->name) - 1] = '\0';
     }
 
-    printf("当前价格: %.2f, 请输入新价格 (直接回车保持不变): ", current->price);
+    printf("当前价格: %.2f\n", current->price);
     char priceStr[20];
-    if (fgets(priceStr, sizeof(priceStr), stdin) != NULL) {
-        priceStr[strcspn(priceStr, "\n")] = '\0';
-        if (strlen(priceStr) > 0) {
-            double newPrice = atof(priceStr);
-            if (newPrice >= 0) {
-                current->price = newPrice;
-            } else {
-                printf("价格不能为负数，保持原值。\n");
-            }
+    if (safeReadString(priceStr, sizeof(priceStr), "请输入新价格 (直接回车保持不变): ")) {
+        double newPrice = atof(priceStr);
+        if (newPrice >= 0) {
+            current->price = newPrice;
+        } else {
+            printf("价格不能为负数，保持原值。\n");
         }
     }
 
-    printf("当前库存: %d, 请输入新库存 (直接回车保持不变): ", current->stock);
+    printf("当前库存: %d\n", current->stock);
     char stockStr[20];
-    if (fgets(stockStr, sizeof(stockStr), stdin) != NULL) {
-        stockStr[strcspn(stockStr, "\n")] = '\0';
-        if (strlen(stockStr) > 0) {
-            int newStock = atoi(stockStr);
-            if (newStock >= 0) {
-                current->stock = newStock;
-            } else {
-                printf("库存不能为负数，保持原值。\n");
-            }
+    if (safeReadString(stockStr, sizeof(stockStr), "请输入新库存 (直接回车保持不变): ")) {
+        int newStock = atoi(stockStr);
+        if (newStock >= 0) {
+            current->stock = newStock;
+        } else {
+            printf("库存不能为负数，保持原值。\n");
         }
     }
     
-    printf("当前阈值: %d, 请输入新阈值 (直接回车保持不变): ", current->dangerThreshold);
+    printf("当前阈值: %d\n", current->dangerThreshold);
     char threshStr[20];
-    if (fgets(threshStr, sizeof(threshStr), stdin) != NULL) {
-        threshStr[strcspn(threshStr, "\n")] = '\0';
-        if (strlen(threshStr) > 0) {
-            int newThresh = atoi(threshStr);
-            if (newThresh >= 0) {
-                current->dangerThreshold = newThresh;
-            } else {
-                printf("阈值不能为负数，保持原值。\n");
-            }
+    if (safeReadString(threshStr, sizeof(threshStr), "请输入新阈值 (直接回车保持不变): ")) {
+        int newThresh = atoi(threshStr);
+        if (newThresh >= 0) {
+            current->dangerThreshold = newThresh;
+        } else {
+            printf("阈值不能为负数，保持原值。\n");
         }
     }
 
@@ -478,13 +568,17 @@ void deleteProduct(Product **head) {
 
     int id;
     printf("\n--- 删除商品 ---\n");
-    printf("请输入要删除的商品ID: ");
-    if (scanf("%d", &id) != 1) {
+    
+    // 使用安全输入
+    int result = safeReadInt(&id, "请输入要删除的商品ID: ");
+    if (result == 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     Product *current = *head;
     Product *prev = NULL;
@@ -511,13 +605,17 @@ void deleteProduct(Product **head) {
 void batchAddProducts(Product **head) {
     int count;
     printf("\n--- 批量添加商品 ---\n");
-    printf("请输入要添加的商品数量: ");
-    if (scanf("%d", &count) != 1 || count <= 0) {
+    
+    // 使用安全输入
+    int result = safeReadInt(&count, "请输入要添加的商品数量: ");
+    if (result == 0 || count <= 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     for (int i = 0; i < count; i++) {
         printf("\n--- 第 %d 个商品 ---\n", i + 1);
@@ -527,41 +625,58 @@ void batchAddProducts(Product **head) {
         int stock;
         int threshold;
 
-        printf("ID: ");
-        if (scanf("%d", &id) != 1) { 
-            printf("输入无效\n");
-            clearInputBuffer(); 
+        result = safeReadInt(&id, "ID: ");
+        if (result == 0) { 
+            printf("输入无效，跳过此商品\n");
             continue; 
+        }
+        if (result == -1) {
+            printf("用户取消批量添加。\n");
+            break;
         }
         
         if (findNodeById(*head, id) != NULL) {
             printf("ID %d 已存在，跳过。\n", id);
-            clearInputBuffer();
             continue;
         }
-        clearInputBuffer();
 
-        printf("名称: ");
-        if (fgets(name, sizeof(name), stdin) == NULL) { continue; }
-        name[strcspn(name, "\n")] = '\0';
-        if (strlen(name) == 0) { printf("名称不能为空，跳过。\n"); continue; }
+        if (!safeReadString(name, sizeof(name), "名称: ")) { 
+            printf("名称不能为空，跳过。\n"); 
+            continue; 
+        }
 
-        printf("价格: ");
-        if (scanf("%lf", &price) != 1 || price < 0) { clearInputBuffer(); continue; }
-        clearInputBuffer();
+        result = safeReadDouble(&price, "价格: ");
+        if (result == 0 || price < 0) { 
+            printf("价格输入无效，跳过。\n");
+            continue; 
+        }
+        if (result == -1) {
+            printf("用户取消批量添加。\n");
+            break;
+        }
 
-        printf("库存: ");
-        if (scanf("%d", &stock) != 1 || stock < 0) { clearInputBuffer(); continue; }
-        clearInputBuffer();
+        result = safeReadInt(&stock, "库存: ");
+        if (result == 0 || stock < 0) { 
+            printf("库存输入无效，跳过。\n");
+            continue; 
+        }
+        if (result == -1) {
+            printf("用户取消批量添加。\n");
+            break;
+        }
 
         // 修改：增加阈值输入提示和读取逻辑
-        printf("阈值: ");
-        if (scanf("%d", &threshold) != 1 || threshold < 0) { 
+        result = safeReadInt(&threshold, "阈值: ");
+        if (result == 0) { 
             printf("输入无效，默认设为0。\n");
             threshold = 0; 
-            clearInputBuffer(); 
+        } else if (result == -1) {
+            printf("用户取消批量添加。\n");
+            break;
+        } else if (threshold < 0) {
+            printf("阈值不能为负数，默认设为0。\n");
+            threshold = 0;
         }
-        clearInputBuffer();
 
         Product *newNode = createNode(id, name, price, stock, threshold);
         if (newNode) {
@@ -582,13 +697,17 @@ void batchDeleteProducts(Product **head) {
     
     int count;
     printf("\n--- 批量删除商品 ---\n");
-    printf("请输入要删除的商品数量: ");
-    if (scanf("%d", &count) != 1 || count <= 0) {
+    
+    // 使用安全输入
+    int result = safeReadInt(&count, "请输入要删除的商品数量: ");
+    if (result == 0 || count <= 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     // 修复：先收集所有要删除的ID，再统一处理，提高效率
     int *idsToDelete = (int *)malloc(count * sizeof(int));
@@ -600,12 +719,17 @@ void batchDeleteProducts(Product **head) {
     int validCount = 0;
     for (int i = 0; i < count; i++) {
         int id;
-        printf("请输入第 %d 个要删除的商品ID: ", i + 1);
-        if (scanf("%d", &id) != 1) {
-            clearInputBuffer();
+        printf("请输入第 %d 个要删除的商品ID (输入q取消): ", i + 1);
+        result = safeReadInt(&id, "");
+        
+        if (result == 0) {
+            printf("输入无效，跳过。\n");
             continue;
         }
-        clearInputBuffer();
+        if (result == -1) {
+            printf("用户取消批量删除。\n");
+            break;
+        }
         
         // 检查ID是否存在
         if (findNodeById(*head, id) != NULL) {
@@ -695,15 +819,19 @@ void displayAllProducts(const Product *head) {
 void queryProduct(const Product *head) {
     int id;
     printf("\n--- 按ID查询 ---\n");
-    printf("请输入商品ID: ");
-    if (scanf("%d", &id) != 1) {
+    
+    // 使用安全输入
+    int result = safeReadInt(&id, "请输入商品ID: ");
+    if (result == 0) {
         printf("输入无效！\n");
-        clearInputBuffer();
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
     
-    Product *p = findNodeById((Product*)head, id); // cast away const for helper, safe as we don't modify
+    Product *p = findNodeById((Product*)head, id);
     if (p) {
         printf("找到商品: ID=%d, 名称=%s, 价格=%.2f, 库存=%d, 阈值=%d\n",
                p->id, p->name, p->price, p->stock, p->dangerThreshold);
@@ -769,11 +897,27 @@ void queryByName(const Product *head) {
 void queryByPriceRange(const Product *head) {
     double min, max;
     printf("\n--- 按价格范围查询 ---\n");
-    printf("请输入最低价格: ");
-    if (scanf("%lf", &min) != 1) { clearInputBuffer(); return; }
-    printf("请输入最高价格: ");
-    if (scanf("%lf", &max) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    
+    // 使用安全输入
+    int result = safeReadDouble(&min, "请输入最低价格: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
+    
+    result = safeReadDouble(&max, "请输入最高价格: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     if (min > max) {
         double temp = min; min = max; max = temp;
@@ -823,11 +967,27 @@ void queryByPriceRange(const Product *head) {
 void queryByStockRange(const Product *head) {
     int min, max;
     printf("\n--- 按库存范围查询 ---\n");
-    printf("请输入最小库存: ");
-    if (scanf("%d", &min) != 1) { clearInputBuffer(); return; }
-    printf("请输入最大库存: ");
-    if (scanf("%d", &max) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    
+    // 使用安全输入
+    int result = safeReadInt(&min, "请输入最小库存: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
+    
+    result = safeReadInt(&max, "请输入最大库存: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     if (min > max) {
         int temp = min; min = max; max = temp;
@@ -935,28 +1095,47 @@ void addEmployee(Employee **head) {
     double salary;
 
     printf("\n--- 添加员工 ---\n");
-    printf("ID: ");
-    if (scanf("%d", &id) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    
+    // 使用安全输入
+    int result = safeReadInt(&id, "ID: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
     
     // 简单检查ID重复 (实际应遍历链表)
     Employee *curr = *head;
     while(curr) {
-        if(curr->id == id) { printf("ID已存在\n"); return; }
+        if(curr->id == id) { 
+            printf("ID已存在\n"); 
+            return; 
+        }
         curr = curr->next;
     }
 
-    printf("姓名: ");
-    fgets(name, sizeof(name), stdin);
-    name[strcspn(name, "\n")] = '\0';
+    if (!safeReadString(name, sizeof(name), "姓名: ")) {
+        printf("姓名不能为空！\n");
+        return;
+    }
     
-    printf("职位: ");
-    fgets(role, sizeof(role), stdin);
-    role[strcspn(role, "\n")] = '\0';
+    if (!safeReadString(role, sizeof(role), "职位: ")) {
+        printf("职位不能为空！\n");
+        return;
+    }
     
-    printf("薪资: ");
-    if (scanf("%lf", &salary) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    result = safeReadDouble(&salary, "薪资: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     Employee *newNode = createEmployeeNode(id, name, role, salary);
     if (newNode) {
@@ -985,23 +1164,36 @@ void addMember(Member **head) {
     double points = 0;
 
     printf("\n--- 添加会员 ---\n");
-    printf("ID: ");
-    if (scanf("%d", &id) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    
+    // 使用安全输入
+    int result = safeReadInt(&id, "ID: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
      Member *curr = *head;
     while(curr) {
-        if(curr->id == id) { printf("ID已存在\n"); return; }
+        if(curr->id == id) { 
+            printf("ID已存在\n"); 
+            return; 
+        }
         curr = curr->next;
     }
 
-    printf("姓名: ");
-    fgets(name, sizeof(name), stdin);
-    name[strcspn(name, "\n")] = '\0';
+    if (!safeReadString(name, sizeof(name), "姓名: ")) {
+        printf("姓名不能为空！\n");
+        return;
+    }
     
-    printf("电话: ");
-    fgets(phone, sizeof(phone), stdin);
-    phone[strcspn(phone, "\n")] = '\0';
+    if (!safeReadString(phone, sizeof(phone), "电话: ")) {
+        printf("电话不能为空！\n");
+        return;
+    }
 
     Member *newNode = createMemberNode(id, name, phone, points);
     if (newNode) {
@@ -1037,9 +1229,17 @@ void userBuyProduct(Product **head, SalesRecord *records, int *salesCount, int *
 
     int id, quantity;
     printf("\n--- 购买商品 ---\n");
-    printf("请输入商品ID: ");
-    if (scanf("%d", &id) != 1) { clearInputBuffer(); return; }
-    clearInputBuffer();
+    
+    // 使用安全输入
+    int result = safeReadInt(&id, "请输入商品ID: ");
+    if (result == 0) { 
+        printf("输入无效！\n");
+        return; 
+    }
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     Product *p = findNodeById(*head, id);
     if (!p) {
@@ -1048,13 +1248,16 @@ void userBuyProduct(Product **head, SalesRecord *records, int *salesCount, int *
     }
 
     printf("商品: %s, 价格: %.2f, 库存: %d\n", p->name, p->price, p->stock);
-    printf("请输入购买数量: ");
-    if (scanf("%d", &quantity) != 1 || quantity <= 0) {
-        printf("输入无效。\n");
-        clearInputBuffer();
+    
+    result = safeReadInt(&quantity, "请输入购买数量: ");
+    if (result == 0 || quantity <= 0) {
+        printf("输入无效，数量必须为正整数。\n");
         return;
     }
-    clearInputBuffer();
+    if (result == -1) {
+        printf("已取消操作。\n");
+        return;
+    }
 
     if (quantity > p->stock) {
         printf("库存不足！当前库存: %d\n", p->stock);
