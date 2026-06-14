@@ -117,6 +117,9 @@ void checkInventoryAlerts(const Product *head);
 // === 辅助函数 ===
 void clearInputBuffer(void);
 
+// 新增：密码哈希函数（用于安全验证）
+unsigned long simpleHash(const char *str);
+
 // 新增：安全输入函数声明（内部使用，不对外暴露）
 // static int safeReadInt(int *value, const char *prompt);
 // static int safeReadDouble(double *value, const char *prompt);

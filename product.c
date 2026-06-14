@@ -3,7 +3,7 @@
 // ==================== 辅助函数实现 ====================
 
 // 新增：简单的哈希函数（用于密码保护）
-static unsigned long simpleHash(const char *str) {
+unsigned long simpleHash(const char *str) {
     unsigned long hash = 5381;
     int c;
     while ((c = *str++)) {
